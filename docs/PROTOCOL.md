@@ -1,10 +1,10 @@
-# CipherChannel 配送形式・信頼モデル（CC1 / CC2 / CC3）
+# CipherChannel 配送形式・信頼モデル（CC1 / CC2 / CC3 / CC4）
 
 ## 配送形式
 
 Discord の `content` は[1件につき最大 2,000 文字](https://docs.discord.com/developers/resources/message#create-message)です。短文は従来の CC1 または CC2 で送ります。1件に収まらない長文には CC3 を使います。送信前に Rust 側で各投稿の識別子や区切りも含めて検査します。本文の上限は UTF-8 で 16,384 バイトです。超過時は下書きを保持し、形式変更、切り詰め、添付への退避は行いません。
 
-標準形式は `CC1.` または `CC3.`、単語形式は `ことのは ` または `cipher words ` で始まります。単語形式の識別子は末尾の半角空白を含みます。受信時は版と辞書 ID も検査します。送信設定は受信処理に影響しません。v0.1.0 は CC1、v0.2.0 は CC1 と CC2、v0.3.0 は全形式に対応しています。
+標準形式は `CC1.` または `CC3.`、単語形式は `ことのは ` または `cipher words ` で始まります。単語形式の識別子は末尾の半角空白を含みます。受信時は版と辞書 ID も検査します。送信設定は受信処理に影響しません。v0.1.0 は CC1、v0.2.0 は CC1 と CC2、v0.3.0 は CC1～CC3 に対応します。v0.4.0 はこれらに加え、画像専用の CC4 を扱えます。
 
 ### CC1（標準）
 
@@ -98,13 +98,46 @@ packet = nonce[24] || part || signature[64] || H[99]
 
 標準形式では `CC3.` に続けてパケット全体をパディングなしの Base64url にします。単語形式では CC2 と同じ識別子と辞書でパケット全体を表現します。末尾から 98 バイト目の版が 3 なら CC3 のパケットとして読み取ります。
 
+### CC4（画像と説明文）
+
+1枚の静止画と任意の説明文を1件の添付として配送します。[Discord のファイルアップロード](https://docs.discord.com/developers/reference#uploading-files)に従い、`files[0]` にファイル名 `cipher.bin` の暗号文を、`payload_json` の `attachments[0].description` に署名付きの情報を指定します。メッセージの `content` は送信時に省略し、受信時には空文字列であることを検査します。メンションは無効です。元のファイル名は送信しません。画像を送る Bot には [ATTACH_FILES 権限](https://docs.discord.com/developers/topics/permissions) が必要です。
+
+#### バイト列
+
+- `H` は CC2 と同じ配置の98バイトのヘッダーです。先頭2バイトは版の `04` と辞書を使わないことを示す `00` です。
+- `N` は毎回新しく生成する24バイトの暗号 nonce です。要求 nonce は別に生成します。
+- `T` は説明文の UTF-8 バイト列（0～16,384バイト）、`F` は元画像（1～8,388,608バイト）です。`u16be` は2バイトの符号なしビッグエンディアン整数です。
+
+~~~
+P = u16be(T.length) || T || F
+C = XChaCha20-Poly1305.seal(room_key, N, P, aad = H)
+D = u32be(C.length) || SHA256(C)
+signed = UTF8("CipherChannel/CC4/image-signature\0")
+      || u32be(98) || H || u32be(24) || N || u32be(36) || D
+S = Ed25519.sign(signing_secret, signed)
+description = "CC4." || base64url_no_pad(H || N || D || S)
+~~~
+
+`C` の末尾は16バイトの認証タグです。ファイルには `C` だけを入れます。長さは19～8,405,010バイトです。署名は64バイトで、符号化前の `H || N || D || S` は222バイト、識別子を含めた `description` は300文字です。署名対象に暗号文全体の長さとダイジェストを含めることで、添付ファイル取得前に送信者の署名を検査できます。
+
+#### 取得と表示
+
+1. ファイルが1個であり、ファイル名・説明欄の構文・サイズが一致することを確認します。通常の添付や、`CC4.` で始まる文字列だけを本文に貼り付けた投稿は取り込みません。
+2. ルーム、チャンネル、実際の投稿者 ID、登録鍵による Ed25519 署名、鍵世代、論理 ID の競合を検査します。表示対象の画像は投稿 ID と `base64url_no_pad(SHA256(S))` の組で参照します。画面の状態通知に画像、説明文、添付 URL は含めません。
+3. 表示範囲に近づいたときに暗号文キャッシュを参照します。キャッシュにない場合は [Discord REST で投稿を再取得](https://docs.discord.com/developers/resources/message#get-channel-message)し、投稿・送信者・添付情報が一致することを確かめます。[期限付きの添付 URL](https://docs.discord.com/developers/reference#signed-attachment-cdn-urls) は永続化しません。
+4. ダウンロードは Bot トークンを持たない別の HTTPS クライアントで行います。許可する宛先は `https://cdn.discordapp.com/attachments/{channel_id}/{attachment_id}/cipher.bin` とそのクエリーだけです。リダイレクトは追跡せず、署名済みのサイズで読み取りを制限します。
+5. ファイルのバイト数と SHA-256 を照合し、`H` を AAD として復号・認証します。説明文の UTF-8 と画像本体を検査し、PNG、JPEG、WebP の静止画だけを受け入れます。各辺8,192ピクセル、合計2,400万画素、展開後の画素データ96 MiB が上限です。形式判定に拡張子やブラウザーの MIME 型は使いません。
+6. プレビューは向きを補正して最大896×640ピクセルの PNG を端末内で生成します。元画像の表示と保存では改めて認証と画像の検査を行います。ファイル取得中の削除や変更を再確認し、古い結果を表示しません。保存先は Windows のダイアログで指定した新規ファイルに限ります。
+
 ### 共通の検証と保存
 
 サイズ・構文・版、設定済み room/channel と実際の channel、実際の author ID、信頼済み公開鍵による署名を各投稿で確認します。署名検証を通った投稿だけを logical_message_id でまとめます。同一位置の同一パケットは1回だけ数えます。形式、共通ヘッダー、暗号 nonce が一致しない場合や、同一位置の内容が競合する場合はそのグループの本文を表示しません。
 
-すべてそろったら、位置順に並べて分割幅、合計長、総数を再検査します。受信時のヘッダー元バイト列を AAD とし、key_id に対応する鍵で全体を認証・復号した後に UTF-8 として表示します。欠落中は件数のみを表示します。未検証の投稿、断片の平文、部分的な復号結果は表示しません。古い時刻だけを理由に拒否しません。
+分割したテキストがすべてそろったら、位置順に並べて分割幅、合計長、総数を再検査します。受信時のヘッダー元バイト列を AAD とし、key_id に対応する鍵で全体を認証・復号した後に UTF-8 として表示します。欠落中は件数のみを表示します。未検証の投稿、断片の平文、部分的な復号結果は表示しません。古い時刻だけを理由に拒否しません。
 
 v0.3.0 は SQLite の `user_version` 0 または 1 から 2 へ、`messages` と `pending` を 1 トランザクションで移行します。以前の投稿と送信要求は単独の投稿として扱い、元の文字列、要求 nonce、同期位置、削除記録を維持します。新しい送信は全件をまとめて保存し、`(logical_id, part_index)` を主キーとします。送信中の強制終了後は試行中の位置を結果不明とし、未送信の位置は待機状態に保ちます。
+
+v0.4.0 は `user_version` 0・1・2 から 3 へ直接移行できます。v0.3.0 の分割位置・総数・送信済み状態も維持します。移行後は旧版で開けません。CC4 の場合、`messages.content` と `pending.ciphertext` には添付の署名付き情報が入り、`image_blobs` に対応する暗号文を保存します。送信要求とファイルは同じトランザクションで保存します。起動時と画像追加時に直近16件を残し、送信中・再試行可能なファイルも保持します。削除・編集で対応する最後の投稿がなくなるとキャッシュから除去します。明示的な再試行には、元の要求 nonce、署名付き情報、暗号化ファイルを使います。
 
 ## 投稿の識別と同期
 
@@ -158,3 +191,7 @@ Discord には投稿 Bot、チャンネル、時刻、暗号文の長さなど�
 - [age](https://docs.rs/age/0.11.5/age/)（0.11 系 API と採用版の配布ソースを確認）
 - [Windows CryptProtectData](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata)
 - [tempfile atomic persist](https://docs.rs/tempfile/latest/tempfile/struct.NamedTempFile.html#method.persist)
+- [Serenity CreateAttachment](https://docs.rs/serenity/0.12.5/serenity/builder/struct.CreateAttachment.html)
+- [reqwest ClientBuilder](https://docs.rs/reqwest/0.12.28/reqwest/struct.ClientBuilder.html)
+- [image Limits](https://docs.rs/image/0.25.10/image/struct.Limits.html)
+- [Tauri バイナリ IPC](https://v2.tauri.app/develop/calling-rust/) と [WebView2 のドラッグ＆ドロップ設定](https://v2.tauri.app/reference/config/#dragdropenabled)

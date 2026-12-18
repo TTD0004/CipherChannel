@@ -1,10 +1,10 @@
 {
   "name": "cipherchannel",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "license": "MIT",
-  "description": "Windows向けの暗号化テキストチャット。各自のDiscord Botを配送に使用。",
+  "description": "Windows向けの暗号化チャット。各自のDiscord Botを使ってテキストと画像を送受信できます。",
   "packageManager": "pnpm@11.19.0",
   "engines": {
     "node": ">=24.19.0"

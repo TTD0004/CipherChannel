@@ -1,4 +1,5 @@
 //! Discord is a transport only. No plaintext, arbitrary URLs or user sessions enter this module.
+use crate::crypto::photo;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serenity::{
@@ -27,6 +28,8 @@ pub struct MessagePatch {
     pub id: String,
     pub channel_id: String,
     pub content: Option<String>,
+    /// None = omitted. Some("") = removed or no longer a valid CC4 file.
+    pub image_manifest: Option<String>,
     pub edited_timestamp: Option<String>,
 }
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -60,6 +63,9 @@ pub enum FailureKind {
     InvalidToken,
     AccessDenied,
     MissingPermissions,
+    MissingAttachFiles,
+    InvalidImage,
+    ImageNetwork,
     Intent,
     Network,
     RateLimited,
@@ -84,6 +90,13 @@ impl DiscordFailure {
             }
             FailureKind::MissingPermissions => {
                 "VIEW_CHANNEL・READ_MESSAGE_HISTORY・SEND_MESSAGESの実効権限が必要です。"
+            }
+            FailureKind::MissingAttachFiles => {
+                "画像の送信にはBotの「ファイルを添付」権限が必要です。設定後に再接続してください。"
+            }
+            FailureKind::InvalidImage => "暗号化画像の添付情報またはファイルが一致しません。",
+            FailureKind::ImageNetwork => {
+                "画像を取得できません。接続を確認して再読み込みしてください。"
             }
             FailureKind::Intent => "Developer PortalでMessage Content Intentを有効にしてください。",
             FailureKind::Network => {
@@ -229,9 +242,22 @@ pub trait DiscordTransport: Send + Sync {
         ciphertext: &str,
         nonce: &str,
     ) -> Result<RawMessage, DiscordFailure>;
+    async fn send_image(
+        &self,
+        _channel: &str,
+        _manifest: &str,
+        _nonce: &str,
+        _blob: Vec<u8>,
+    ) -> Result<RawMessage, DiscordFailure> {
+        Err(DiscordFailure::new(FailureKind::InvalidImage))
+    }
+    async fn download_image(&self, _message: &RawMessage) -> Result<Vec<u8>, DiscordFailure> {
+        Err(DiscordFailure::new(FailureKind::ImageNetwork))
+    }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ChannelInfo {
+    pub can_attach_files: bool,
     pub channel_id: String,
     pub guild_id: String,
     pub channel_name: String,
@@ -241,6 +267,8 @@ pub struct ChannelInfo {
 
 pub struct SerenityTransport {
     http: Arc<Http>,
+    cdn: reqwest::Client,
+    can_attach_files: AtomicBool,
     token: zeroize::Zeroizing<String>,
     gateway_running: Arc<AtomicBool>,
 }
@@ -259,6 +287,14 @@ impl SerenityTransport {
         // Http::new always formats Bot authorization. No URL comes from user input.
         Ok(Self {
             http: Arc::new(Http::new(token)),
+            cdn: reqwest::Client::builder()
+                .https_only(true)
+                .redirect(reqwest::redirect::Policy::none())
+                .connect_timeout(std::time::Duration::from_secs(8))
+                .timeout(std::time::Duration::from_secs(30))
+                .build()
+                .map_err(|_| DiscordFailure::new(FailureKind::Network))?,
+            can_attach_files: AtomicBool::new(false),
             token: zeroize::Zeroizing::new(token.into()),
             gateway_running: Arc::new(AtomicBool::new(false)),
         })
@@ -296,15 +332,17 @@ impl SerenityTransport {
         let required = Permissions::VIEW_CHANNEL
             | Permissions::READ_MESSAGE_HISTORY
             | Permissions::SEND_MESSAGES;
-        if !guild
-            .user_permissions_in(&channel, &member)
-            .contains(required)
-        {
+        let permissions = guild.user_permissions_in(&channel, &member);
+        if !permissions.contains(required) {
             return Err(DiscordFailure::new(FailureKind::MissingPermissions));
         }
         // A read probes REST access. Empty history is NOT evidence of a missing intent.
         self.history(&channel_id, None, 1).await?;
+        let can_attach_files = permissions.contains(Permissions::ATTACH_FILES);
+        self.can_attach_files
+            .store(can_attach_files, Ordering::SeqCst);
         Ok(ChannelInfo {
+            can_attach_files,
             channel_id,
             guild_id: channel.guild_id.to_string(),
             channel_name: channel.name,
@@ -396,6 +434,22 @@ impl Drop for GatewayHandle {
         }
     }
 }
+fn attachment_manifest(attachments: &[Attachment]) -> Option<&str> {
+    let [file] = attachments else { return None };
+    let manifest = file.description.as_deref()?;
+    (file.filename == photo::FILENAME && photo::file_size(manifest)? == file.size as usize)
+        .then_some(manifest)
+}
+
+fn message_text(content: String) -> String {
+    // An ordinary text post containing a copied CC4 descriptor is not a file.
+    if content.starts_with(photo::PREFIX) {
+        ".".to_owned()
+    } else {
+        content
+    }
+}
+
 fn raw(message: Message) -> RawMessage {
     let nonce = message
         .nonce
@@ -410,11 +464,85 @@ fn raw(message: Message) -> RawMessage {
         id: message.id.to_string(),
         channel_id: message.channel_id.to_string(),
         author_id: message.author.id.to_string(),
-        content: message.content,
+        content: if message.content.is_empty() {
+            attachment_manifest(&message.attachments)
+                .unwrap_or_default()
+                .to_owned()
+        } else {
+            message_text(message.content)
+        },
         timestamp: message.timestamp.to_string(),
         edited_timestamp: message.edited_timestamp.map(|t| t.to_string()),
         nonce,
     }
+}
+
+fn post_builder(nonce: &str) -> CreateMessage {
+    CreateMessage::new()
+        .nonce(Nonce::String(nonce.into()))
+        .enforce_nonce(true)
+        .allowed_mentions(
+            CreateAllowedMentions::new()
+                .everyone(false)
+                .all_users(false)
+                .all_roles(false)
+                .replied_user(false),
+        )
+}
+
+fn image_builder(
+    manifest: &str,
+    nonce: &str,
+    blob: Vec<u8>,
+) -> Result<CreateMessage, DiscordFailure> {
+    validate_outgoing(manifest, nonce)?;
+    if !photo::matches_blob(manifest, &blob) {
+        return Err(DiscordFailure::new(FailureKind::InvalidImage));
+    }
+    Ok(post_builder(nonce)
+        .add_file(CreateAttachment::bytes(blob, photo::FILENAME).description(manifest)))
+}
+
+fn cdn_url(raw: &str, channel: &str, attachment: &str) -> Result<url::Url, DiscordFailure> {
+    let invalid = || DiscordFailure::new(FailureKind::InvalidImage);
+    let expected = format!(
+        "/attachments/{}/{}/{}",
+        parse_id(channel)?,
+        parse_id(attachment)?,
+        photo::FILENAME
+    );
+    if raw.len() > 2048 || !raw.is_ascii() || raw.bytes().any(|b| b.is_ascii_control() || b == b' ')
+    {
+        return Err(invalid());
+    }
+    let url = url::Url::parse(raw).map_err(|_| invalid())?;
+    if url.scheme() != "https"
+        || url.host_str() != Some("cdn.discordapp.com")
+        || url.port().is_some()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.fragment().is_some()
+        || url.path() != expected
+        || raw.split('?').next() != Some(format!("https://cdn.discordapp.com{expected}").as_str())
+    {
+        return Err(invalid());
+    }
+    Ok(url)
+}
+
+fn checked_attachment<'a>(
+    message: &'a Message,
+    row: &RawMessage,
+) -> Result<&'a Attachment, DiscordFailure> {
+    if message.id.to_string() != row.id
+        || message.channel_id.to_string() != row.channel_id
+        || message.author.id.to_string() != row.author_id
+        || !message.content.is_empty()
+        || attachment_manifest(&message.attachments) != Some(&row.content)
+    {
+        return Err(DiscordFailure::new(FailureKind::InvalidImage));
+    }
+    Ok(&message.attachments[0])
 }
 #[async_trait]
 impl DiscordTransport for SerenityTransport {
@@ -461,22 +589,75 @@ impl DiscordTransport for SerenityTransport {
         nonce: &str,
     ) -> Result<RawMessage, DiscordFailure> {
         validate_outgoing(ciphertext, nonce)?;
-        let builder = CreateMessage::new()
-            .content(ciphertext)
-            .nonce(Nonce::String(nonce.into()))
-            .enforce_nonce(true)
-            .allowed_mentions(
-                CreateAllowedMentions::new()
-                    .everyone(false)
-                    .all_users(false)
-                    .all_roles(false)
-                    .replied_user(false),
-            );
+        if ciphertext.starts_with(photo::PREFIX) {
+            return Err(DiscordFailure::new(FailureKind::InvalidImage));
+        }
+        let builder = post_builder(nonce).content(ciphertext);
         ChannelId::new(parse_id(channel_id)?)
             .send_message(&self.http, builder)
             .await
             .map(raw)
             .map_err(|e| classify_error(&e))
+    }
+
+    async fn send_image(
+        &self,
+        channel: &str,
+        manifest: &str,
+        nonce: &str,
+        blob: Vec<u8>,
+    ) -> Result<RawMessage, DiscordFailure> {
+        if !self.can_attach_files.load(Ordering::SeqCst) {
+            return Err(DiscordFailure::new(FailureKind::MissingAttachFiles));
+        }
+        let builder = image_builder(manifest, nonce, blob)?;
+        ChannelId::new(parse_id(channel)?)
+            .send_message(&self.http, builder)
+            .await
+            .map(raw)
+            .map_err(|err| {
+                let failure = classify_error(&err);
+                if matches!(
+                    failure.kind,
+                    FailureKind::MissingPermissions | FailureKind::AccessDenied
+                ) {
+                    DiscordFailure::new(FailureKind::MissingAttachFiles)
+                } else {
+                    failure
+                }
+            })
+    }
+
+    async fn download_image(&self, row: &RawMessage) -> Result<Vec<u8>, DiscordFailure> {
+        // A fresh authenticated REST lookup supplies an unexpired signed URL.
+        // Fetch the file with a separate client that never receives the Bot token.
+        let message = ChannelId::new(parse_id(&row.channel_id)?)
+            .message(&self.http, MessageId::new(parse_id(&row.id)?))
+            .await
+            .map_err(|err| classify_error(&err))?;
+        let file = checked_attachment(&message, row)?;
+        let url = cdn_url(&file.url, &row.channel_id, &file.id.to_string())?;
+        let size = file.size as usize;
+        let network = || DiscordFailure::new(FailureKind::ImageNetwork);
+        let invalid = || DiscordFailure::new(FailureKind::InvalidImage);
+        let mut response = self.cdn.get(url).send().await.map_err(|_| network())?;
+        if response.status() != reqwest::StatusCode::OK {
+            return Err(network());
+        }
+        if response.content_length().is_some_and(|n| n != size as u64) {
+            return Err(invalid());
+        }
+        let mut bytes = Vec::with_capacity(size);
+        while let Some(chunk) = response.chunk().await.map_err(|_| network())? {
+            if chunk.len() > size - bytes.len() {
+                return Err(invalid());
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        if !photo::matches_blob(&row.content, &bytes) {
+            return Err(invalid());
+        }
+        Ok(bytes)
     }
 }
 struct Handler {
@@ -501,7 +682,11 @@ impl EventHandler for Handler {
             let _ = self.tx.send(DiscordEvent::Update(MessagePatch {
                 id: event.id.to_string(),
                 channel_id: event.channel_id.to_string(),
-                content: event.content,
+                content: event.content.map(message_text),
+                image_manifest: event
+                    .attachments
+                    .as_deref()
+                    .map(|files| attachment_manifest(files).unwrap_or_default().to_owned()),
                 edited_timestamp: event.edited_timestamp.map(|t| t.to_string()),
             }));
         }
@@ -552,6 +737,8 @@ impl EventHandler for Handler {
     }
 }
 
+#[cfg(test)]
+mod image_tests;
 #[cfg(test)]
 mod tests {
     use super::*;

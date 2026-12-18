@@ -10,6 +10,7 @@ export interface ViewMessage {
   parts_received?: number;
   parts_total?: number;
   id: string;
+  image_id?: string | null;
   author_id: string;
   display_name: string;
   timestamp: string;
@@ -33,6 +34,7 @@ export interface Snapshot {
   view_revision?: string;
   connection: { status: ConnectionStatus; error?: string | null };
   config: {
+    can_attach_files?: boolean | null;
     standard_post_bytes?: number | null;
     token_registered: boolean;
     bot_id?: string | null;
@@ -59,6 +61,8 @@ export interface ImportPreview {
   active_key_id: string;
 }
 export interface SendResult { logical_message_id: string; status: Exclude<SendStatus, 'sending' | 'queued'>; error?: string | null }
+export interface ImageContent { body: string; file: Blob }
+export interface ImageRef { messageId: string; imageId: string }
 export interface ChatApi {
   readonly demo: boolean;
   snapshot(): Promise<Snapshot>;
@@ -75,5 +79,9 @@ export interface ChatApi {
   previewImport(dataBase64: string, passphrase: string): Promise<ImportPreview>;
   applyImport(previewId: string, fingerprints: string[], activateKey: boolean): Promise<Snapshot>;
   sendMessage(body: string, format: MessageFormat): Promise<SendResult>;
+  prepareImage(file: Blob): Promise<Blob>;
+  sendImage(image: ImageContent): Promise<SendResult>;
+  loadImage(ref: ImageRef, full: boolean): Promise<ImageContent>;
+  saveImage(ref: ImageRef): Promise<boolean>;
   retrySend(logicalMessageId: string): Promise<SendResult>;
 }

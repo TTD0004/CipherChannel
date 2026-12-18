@@ -1,5 +1,6 @@
-//! CC1, CC2 and multipart CC3 share the same encryption, signature and trust checks.
+//! CC1–CC4 share encryption and trust checks with a separate signature domain per version.
 mod multipart;
+pub(crate) mod photo;
 mod vocabulary;
 mod words;
 pub use multipart::MAX_BODY_BYTES;
@@ -77,19 +78,25 @@ pub(crate) fn matches_outbox(
         return (index, total) == (0, 1);
     }
     decode_binary(content).is_ok_and(|e| {
-        if e.header.protocol_version != 3 {
+        let version = e.header.protocol_version;
+        if version != 3 && version != 4 {
             return (index, total) == (0, 1);
         }
         e.header.logical_message_id == logical_id
             && e.header.channel_id == channel
             && e.header.sender_bot_id == author
-            && e.ciphertext[0] == index
-            && e.header_bytes[0] == total
+            && if version == 4 {
+                (index, total) == (0, 1)
+            } else {
+                e.ciphertext[0] == index && e.header_bytes[0] == total
+            }
     })
 }
 
 fn decode_binary(content: &str) -> Result<Envelope, CryptoError> {
-    if let Some(payload) = content.strip_prefix("CC3.") {
+    if content.starts_with(photo::PREFIX) {
+        photo::unpack(content)
+    } else if let Some(payload) = content.strip_prefix("CC3.") {
         if content.len() > MAX_CONTENT {
             return Err(CryptoError::Format);
         }
@@ -115,6 +122,8 @@ pub enum CryptoError {
     Conflict,
     #[error("空のメッセージは送信できません")]
     Empty,
+    #[error("画像を開くには暗号化された添付ファイルが必要です")]
+    Attachment,
     #[error("ルームまたはチャンネルが一致しません")]
     WrongRoom,
     #[error("Discord投稿者と署名者が一致しません")]
@@ -365,7 +374,7 @@ fn seal(
     secrets: &Secrets,
     header: &Header,
     header_bytes: &[u8],
-    plaintext: &str,
+    plaintext: impl AsRef<[u8]>,
 ) -> Result<([u8; 24], Vec<u8>), CryptoError> {
     let room = secrets.room.as_ref().ok_or(CryptoError::Configuration)?;
     let key = room
@@ -378,7 +387,7 @@ fn seal(
         .encrypt(
             XNonce::from_slice(&nonce),
             Payload {
-                msg: plaintext.as_bytes(),
+                msg: plaintext.as_ref(),
                 aad: header_bytes,
             },
         )
@@ -466,10 +475,10 @@ pub(crate) fn verify_post(
     }
     let verifying_key = profile.validate()?;
     let signature = Signature::from_slice(&envelope.signature).map_err(|_| CryptoError::Format)?;
-    let domain = if header.protocol_version == 3 {
-        multipart::DOMAIN
-    } else {
-        envelope.format.signature_domain()
+    let domain = match header.protocol_version {
+        3 => multipart::DOMAIN,
+        4 => photo::DOMAIN,
+        _ => envelope.format.signature_domain(),
     };
     verifying_key
         .verify_strict(
@@ -493,6 +502,20 @@ fn open_body(
     envelope: &Envelope,
     ciphertext: &[u8],
 ) -> Result<String, CryptoError> {
+    if envelope.header.protocol_version == 4 {
+        return Err(CryptoError::Attachment);
+    }
+    let plaintext = open_bytes(secrets, envelope, ciphertext)?;
+    std::str::from_utf8(&plaintext)
+        .map(str::to_owned)
+        .map_err(|_| CryptoError::Format)
+}
+
+fn open_bytes(
+    secrets: &Secrets,
+    envelope: &Envelope,
+    ciphertext: &[u8],
+) -> Result<Zeroizing<Vec<u8>>, CryptoError> {
     let room = secrets.room.as_ref().ok_or(CryptoError::Configuration)?;
     let key = room
         .keys
@@ -510,9 +533,6 @@ fn open_body(
             )
             .map_err(|_| CryptoError::Authentication)?,
     );
-    let plaintext = std::str::from_utf8(&plaintext)
-        .map_err(|_| CryptoError::Format)?
-        .to_owned();
     Ok(plaintext)
 }
 #[cfg(test)]

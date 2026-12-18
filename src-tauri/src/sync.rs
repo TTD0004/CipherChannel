@@ -190,7 +190,7 @@ impl SyncEngine {
                 self.cache()?.put_gateway(&self.channel_id, &message)?;
             }
             DiscordEvent::Update(patch) if patch.channel_id == self.channel_id => {
-                if patch.content.is_none() {
+                if patch.content.is_none() && patch.image_manifest.is_none() {
                     return Ok(());
                 }
                 let existed = self.cache()?.get(&self.channel_id, &patch.id)?.is_some();
@@ -219,6 +219,14 @@ impl SyncEngine {
     }
     pub async fn send(&self, pending: PendingSend) -> Result<RawMessage, DiscordFailure> {
         self.send_batch(vec![pending]).await
+    }
+    pub(crate) async fn download_image(&self, row: &RawMessage) -> Result<Vec<u8>, DiscordFailure> {
+        if row.channel_id != self.channel_id
+            || crate::crypto::photo::file_size(&row.content).is_none()
+        {
+            return Err(DiscordFailure::new(FailureKind::InvalidImage));
+        }
+        self.transport.download_image(row).await
     }
     pub async fn send_batch(
         &self,
@@ -341,14 +349,27 @@ impl SyncEngine {
     }
     async fn post_existing(&self, pending: PendingSend) -> Result<RawMessage, DiscordFailure> {
         let epoch = self.cache()?.epoch();
-        let message = self
-            .transport
-            .send(
-                &self.channel_id,
-                &pending.ciphertext,
-                &pending.discord_request_nonce,
-            )
-            .await?;
+        let message = match pending.image {
+            Some(blob) => {
+                self.transport
+                    .send_image(
+                        &self.channel_id,
+                        &pending.ciphertext,
+                        &pending.discord_request_nonce,
+                        blob,
+                    )
+                    .await?
+            }
+            None => {
+                self.transport
+                    .send(
+                        &self.channel_id,
+                        &pending.ciphertext,
+                        &pending.discord_request_nonce,
+                    )
+                    .await?
+            }
+        };
         if message.channel_id != self.channel_id
             || message.author_id != pending.sender_bot_id
             || message.content != pending.ciphertext
@@ -746,6 +767,7 @@ mod tests {
         );
         engine
             .apply_event(DiscordEvent::Update(MessagePatch {
+                image_manifest: None,
                 id: "1".into(),
                 channel_id: "100".into(),
                 content: None,
@@ -934,6 +956,7 @@ mod tests {
         }
         engine
             .apply_event(DiscordEvent::Update(MessagePatch {
+                image_manifest: None,
                 id: "1".into(),
                 channel_id: "100".into(),
                 content: Some(edited.content.clone()),

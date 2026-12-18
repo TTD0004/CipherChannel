@@ -168,6 +168,12 @@ impl Assembly {
     pub(crate) fn progress(&self) -> (usize, usize) {
         (self.parts.len(), self.count.into())
     }
+    pub(crate) fn image_id(&self, secrets: &Secrets) -> Result<Option<String>, CryptoError> {
+        match self.parts.get(&0) {
+            Some(post) => super::photo::identifier(secrets, post),
+            None => Ok(None),
+        }
+    }
     pub(crate) fn needs_earlier_parts(&self) -> bool {
         !self.parts.contains_key(&0)
     }

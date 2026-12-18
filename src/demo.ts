@@ -1,10 +1,17 @@
-import type { ChatApi, PublicProfile, Snapshot } from './types';
+import type { ChatApi, ImageContent, ImageRef, PublicProfile, Snapshot } from './types';
+import { invalidImage, maxImageBytes } from './imageData';
 import { postPlan } from './messageFormat';
 
 const me: PublicProfile = { bot_id: '100000000000000001', display_name: 'あなた', public_key: 'DEMO-PUBLIC-KEY', signing_key_id: 'demo-signing-key', fingerprint: 'DEMO 7D12 8F3A 59CE 1234 9876 ABCD 4545' };
 const friend: PublicProfile = { bot_id: '100000000000000002', display_name: 'Haru', public_key: 'DEMO-FRIEND-PUBLIC-KEY', signing_key_id: 'demo-friend-key', fingerprint: 'DEMO F413 2BA9 0CC1 4321 6789 DCBA 2121' };
 
 export function createDemoApi(): ChatApi {
+  const pictures = new Map<string, ImageContent>();
+  const picture = ({ messageId, imageId }: ImageRef) => {
+    const image = pictures.get(imageId);
+    if (!image || !state.messages.some(m => m.id === messageId && m.image_id === imageId)) throw new Error('画像が見つかりません。');
+    return image;
+  };
   let state: Snapshot = {
     view_revision: '1',
     connection: { status: 'connected' },
@@ -34,6 +41,41 @@ export function createDemoApi(): ChatApi {
     exportTransfer: async () => { throw new Error('招待とバックアップの暗号化はデスクトップアプリで利用できます。'); },
     previewImport: async () => { throw new Error('ファイルの復号はデスクトップアプリで利用できます。'); },
     applyImport: async () => { throw new Error('インポートはデスクトップアプリで利用できます。'); },
+    prepareImage: async file => {
+      // Only the browser demo uses the local browser decoder. No uploads.
+      const header = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+      const tag = String.fromCharCode(...header);
+      const type = tag.startsWith('\x89PNG\r\n\x1a\n') ? 'image/png'
+        : tag.startsWith('\xff\xd8\xff') ? 'image/jpeg'
+        : tag.startsWith('RIFF') && tag.slice(8) === 'WEBP' ? 'image/webp' : '';
+      if (!type || file.size > maxImageBytes) throw new Error(invalidImage);
+      const image = file.slice(0, file.size, type);
+      const bitmap = await createImageBitmap(image).catch(() => { throw new Error(invalidImage); });
+      const { width, height } = bitmap;
+      bitmap.close();
+      if (width > 8192 || height > 8192 || width * height > 24_000_000) throw new Error('画像が大きすぎます。');
+      return image;
+    },
+    sendImage: async ({ body, file }) => {
+      if (state.connection.status !== 'connected') throw new Error('切断中です。下書きは保持されています。');
+      const id = crypto.randomUUID();
+      const imageId = crypto.randomUUID();
+      pictures.set(imageId, { body, file });
+      state.messages.push({ id, image_id: imageId, author_id: me.bot_id, display_name: state.config.display_name, timestamp: new Date().toISOString(), own: true, logical_message_id: id });
+      emit();
+      return { logical_message_id: id, status: 'sent' };
+    },
+    loadImage: async ref => picture(ref),
+    saveImage: async ref => {
+      const file = picture(ref).file;
+      const url = URL.createObjectURL(file);
+      const link = document.createElement('a');
+      link.download = 'CipherChannel-demo.' + (file.type === 'image/jpeg' ? 'jpg' : file.type === 'image/webp' ? 'webp' : 'png');
+      link.href = url;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return true;
+    },
     sendMessage: async (body, format) => {
       if (state.connection.status !== 'connected') throw new Error('切断中です。下書きは保持されています。');
       const { count } = postPlan(body, format);

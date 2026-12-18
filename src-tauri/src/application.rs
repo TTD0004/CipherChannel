@@ -1,4 +1,5 @@
 //! Single connection owner and narrow, domain-specific IPC.
+mod images;
 use crate::{
     cache::{snowflake_cmp, Cache, PendingSend, SendState},
     crypto::{self, PublicProfile},
@@ -36,6 +37,7 @@ pub struct ConnectionView {
 }
 #[derive(Serialize)]
 pub struct ConfigView {
+    can_attach_files: Option<bool>,
     standard_post_bytes: Option<usize>,
     token_registered: bool,
     bot_id: Option<String>,
@@ -49,6 +51,7 @@ pub struct ConfigView {
 #[derive(Serialize)]
 pub struct ViewMessage {
     id: String,
+    image_id: Option<String>,
     #[serde(skip)]
     source_ids: Vec<String>,
     #[serde(skip)]
@@ -128,6 +131,7 @@ struct Session {
 }
 struct Meta {
     connection: ConnectionView,
+    can_attach_files: Option<bool>,
     bot_name: Option<String>,
     channel_name: Option<String>,
     remote_has_more: bool,
@@ -135,6 +139,9 @@ struct Meta {
 }
 pub struct Core {
     projection: Mutex<()>,
+    image_views: Mutex<BTreeMap<String, String>>,
+    image_gate: tokio::sync::Mutex<()>,
+    image_downloads: tokio::sync::Semaphore,
     view_revision: AtomicU64,
     secrets: Mutex<Secrets>,
     store: SecretStore,
@@ -180,11 +187,15 @@ impl Core {
         };
         Ok(Self {
             projection: Mutex::new(()),
+            image_views: Mutex::new(BTreeMap::new()),
+            image_gate: tokio::sync::Mutex::new(()),
+            image_downloads: tokio::sync::Semaphore::new(2),
             view_revision: AtomicU64::new(0),
             secrets: Mutex::new(secrets),
             store,
             cache: Arc::new(Mutex::new(cache)),
             meta: Mutex::new(Meta {
+                can_attach_files: None,
                 connection: ConnectionView {
                     status,
                     error: fatal.clone(),
@@ -262,6 +273,10 @@ impl Core {
         if more_cached {
             messages.drain(..messages.len() - limit);
         }
+        *self.image_views.lock().map_err(|_| INTERNAL.to_owned())? = messages
+            .iter()
+            .filter_map(|m| m.image_id.as_ref().map(|img| (m.id.clone(), img.clone())))
+            .collect();
         let now = chrono::Utc::now().timestamp();
         let pending = pending
             .into_iter()
@@ -295,6 +310,7 @@ impl Core {
             view_revision: (self.view_revision.fetch_add(1, Ordering::SeqCst) + 1).to_string(),
             connection: meta.connection.clone(),
             config: ConfigView {
+                can_attach_files: meta.can_attach_files,
                 standard_post_bytes: crypto::standard_limit(&secrets),
                 token_registered: secrets.bot_token.is_some(),
                 bot_id: secrets.bot_id.clone(),
@@ -338,6 +354,7 @@ impl Core {
         }
         if let Ok(mut meta) = self.meta.lock() {
             meta.gateway_online = false;
+            meta.can_attach_files = None;
         }
         self.status(ConnectionState::Disconnected, None);
     }
@@ -511,6 +528,7 @@ impl Core {
         {
             let mut meta = self.meta.lock().map_err(|_| INTERNAL.to_owned())?;
             meta.bot_name = Some(info.bot_name);
+            meta.can_attach_files = Some(info.can_attach_files);
             meta.channel_name = Some(info.channel_name);
             meta.connection = ConnectionView {
                 status: ConnectionState::Connecting,
@@ -611,6 +629,7 @@ fn project_messages(secrets: &Secrets, mut rows: Vec<RawMessage>) -> Vec<ViewMes
     let mut logical: BTreeMap<String, (usize, Option<crypto::Assembly>)> = BTreeMap::new();
     for row in rows {
         let mut view = ViewMessage {
+            image_id: None,
             source_ids: vec![row.id.clone()],
             id: row.id,
             own: secrets.bot_id.as_ref() == Some(&row.author_id),
@@ -663,8 +682,12 @@ fn project_messages(secrets: &Secrets, mut rows: Vec<RawMessage>) -> Vec<ViewMes
             view.needs_earlier_parts = group.needs_earlier_parts();
             continue;
         }
-        match group.finish(secrets) {
-            Ok(message) => view.body = Some(message.plaintext),
+        match group.image_id(secrets) {
+            Ok(Some(id)) => view.image_id = Some(id),
+            Ok(None) => match group.finish(secrets) {
+                Ok(message) => view.body = Some(message.plaintext),
+                Err(error) => view.error = Some(error.to_string()),
+            },
             Err(error) => view.error = Some(error.to_string()),
         }
     }
@@ -1079,6 +1102,11 @@ fn verify_retry(secrets: &Secrets, parts: &[PendingSend]) -> AppResult<()> {
         if post.logical_id() != part.logical_message_id {
             return Err("保存された送信情報が一致しません。".into());
         }
+        if let Some(blob) = &part.image {
+            let packet = crypto::photo::open(secrets, &post, blob).map_err(|e| e.to_string())?;
+            crate::media::split(&packet)?;
+            return Ok(());
+        }
         if let Some(assembly) = &mut group {
             assembly.insert(post).map_err(|e| e.to_string())?;
         } else {
@@ -1179,6 +1207,10 @@ pub fn run() {
             apply_import,
             load_older,
             send_message,
+            images::prepare_image,
+            images::send_image,
+            images::load_image,
+            images::save_image,
             retry_send
         ])
         .build(tauri::generate_context!())
@@ -1263,6 +1295,7 @@ mod tests {
     fn config_projection_does_not_return_secrets() {
         let s = fixture();
         let config = ConfigView {
+            can_attach_files: Some(true),
             standard_post_bytes: crypto::standard_limit(&s),
             token_registered: true,
             bot_id: s.bot_id.clone(),
