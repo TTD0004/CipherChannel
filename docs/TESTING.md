@@ -21,10 +21,12 @@ pnpm build
 cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
 cargo test --manifest-path src-tauri/Cargo.toml --locked
 cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
-pnpm tauri build --no-bundle -- --locked
+pnpm run build:windows:exe
 ```
 
-インストーラーまで作る場合は`pnpm tauri build --bundles nsis -- --locked`を実行します。NSIS成果物は`src-tauri/target/release/bundle/nsis/`に作成されます。署名用証明書を設定していないビルドは未署名です。
+インストーラーまで作る場合は `pnpm run build:windows` を実行します。NSIS成果物は `src-tauri/target/release/bundle/nsis/` に作成されます。署名用証明書を設定していないビルドは未署名です。
+
+両方のコマンドは `package.json` 内で Tauri に `-- --locked` を渡します。PowerShell が区切りの `--` を取り除くのを防ぎ、Cargo がロックファイルを変更しないようにします。
 
 テスト名だけを確認するには次を使います。
 

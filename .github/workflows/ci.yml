@@ -75,13 +75,14 @@ jobs:
       - name: Lint all Rust targets
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
 
+      # Keep the Cargo argument separator inside the package scripts so pwsh cannot consume it.
       - name: Build Windows executable
         if: github.event_name != 'workflow_dispatch' || !inputs.installer
-        run: pnpm tauri build --no-bundle -- --locked
+        run: pnpm run build:windows:exe
 
       - name: Build unsigned NSIS installer
         if: github.event_name == 'workflow_dispatch' && inputs.installer
-        run: pnpm tauri build --bundles nsis -- --locked
+        run: pnpm run build:windows
 
       - name: Verify lockfiles remain unchanged
         run: git diff --exit-code -- pnpm-lock.yaml src-tauri/Cargo.lock
