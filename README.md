@@ -4,6 +4,8 @@ Windows 11 x64 向けの、少人数でテキストと画像を送れる暗号�
 
 Discordとは関係のない独立した非公式アプリです。独自サーバー、共有Botトークン、通常ユーザートークン、Cookie、Discord Web画面の埋め込みは使いません。
 
+[Windows版をダウンロード](https://github.com/TTD0004/CipherChannel/releases/latest) · [Botの設定手順（日本語UI）](#各自のbotを用意する) · [ルームの作成と参加](#最初のルームと友人の参加)
+
 - Tauri 2 / Rust / React / TypeScript / Vite
 - XChaCha20-Poly1305 + Ed25519 strict検証
 - Windowsユーザー範囲DPAPIで秘密を保存
@@ -59,33 +61,55 @@ pnpm build:windows
 
 ## 各自のBotを用意する
 
-**参加者ごとに別のBotを1個ずつ作ります。Botトークンを友人やCodexのチャットへ送らないでください。**
+参加者ごとに自分専用のBotを1つ作り、全員のBotを同じサーバーに追加します。**Botトークンは本人のPCだけで使い、友人にも送らないでください。**
 
-1. 各自が [Discord Developer Portal](https://discord.com/developers/applications) でNew Applicationを作成し、Botを用意します。
-2. Bot設定のPrivileged Gateway Intentsで **Message Content Intent** を有効にして保存します。アプリは `GUILDS / GUILD_MESSAGES / MESSAGE_CONTENT` を要求します。
-3. InstallationまたはOAuth2 URL Generatorで `bot` scopeを選び、共通サーバーへ自分のBotを追加します。サーバーへBotを追加できる権限が必要です。
-4. Botに最初の3権限を付けます。画像を送る場合は4つ目も付けます。**Administratorは要求しません。**
+### 1. Botが友人の投稿を読めるようにする
 
-| 権限 | 用途 |
-| --- | --- |
-| VIEW_CHANNEL / View Channels | 対象チャンネルを参照 |
-| READ_MESSAGE_HISTORY / Read Message History | 停止中・過去の投稿を取得 |
-| SEND_MESSAGES / Send Messages | 暗号文を投稿 |
-| ATTACH_FILES / Attach Files | 画像を暗号化ファイルとして送信する場合のみ |
+1. [Discord開発者ポータル](https://discord.com/developers/applications)で「新しいアプリケーション」を選び、名前を入力して「作成」を押します。作成済みなら、そのアプリを開きます。
+2. 左メニューの **「Bot」** を開きます。権限のチェック欄が見えている場合は、上にスクロールしてください。
+3. 特権インテントのうち、**メッセージコンテンツ**（英語表示では `Message Content Intent`）をオンにして、**「変更を保存」** を押します。[特権インテントとは？](https://support-dev.discord.com/hc/ja/articles/6207308062871)
 
-5. 対象の通常のサーバーテキストチャンネルでも必要な権限が有効であることを確認します。チャンネル・カテゴリー・メンバー・ロールの上書きで拒否される場合があります。アプリは接続時に実効権限を検査します。権限変更後は再接続してください。[Discord Permissions](https://docs.discord.com/developers/topics/permissions)
-6. Botタブでトークンを取得し、**自分のローカルアプリの設定欄だけ**へ入力します。漏れた場合はDeveloper PortalでReset Tokenし、アプリへ再登録してください。
-7. Discordのユーザー設定で開発者モードを有効にし、チャンネルIDをコピーします。URLの場合は `https://discord.com/channels/サーバーID/チャンネルID` を指定できます。
+### 2. 招待用の権限を選ぶ
 
-DM、スレッド、フォーラム、音声チャンネルは対象外です。URLはID抽出にのみ使用し、そのURLへトークンを送ることはありません。
+左メニューの **「OAuth2」** → **「OAuth2 URLジェネレーター」** で「スコープ」の `bot` にチェックを入れます。表示された **「Botの権限」** で、次の項目を選びます。
 
-自分のBotの投稿が読めても、Message Content Intentの設定が正しいとは限りません。**必ず別のBotの投稿を読む確認**を行ってください。空の履歴だけを理由にIntent不備とは判定しません。[Discord Gateway](https://docs.discord.com/developers/events/gateway)
+| 画面の列 | チェックする項目 | 必要な人 |
+| --- | --- | --- |
+| 一般権限（左） | **チャンネルを表示** | 全員 |
+| テキストの権限（中央） | **メッセージを送る** | 全員 |
+| テキストの権限（中央） | **ファイルを添付** | 画像を送る人だけ |
+| テキストの権限（中央） | **メッセージ履歴を読む** | 全員 |
+
+**「管理者」と右列の「音声の権限」は不要です。** 画像を受け取るだけなら「ファイルを添付」も不要です。
+
+> **「Bot」ページ下部でチェックを入れても、サーバー上の権限は変わりません。** ここでは権限の合計値（`Permissions Integer`）を確認できます。上の表のうち全員に必要な3項目だけなら `68608`、画像送信を含む4項目なら `101376` です。[Discordの権限一覧](https://docs.discord.com/developers/topics/permissions)
+
+### 3. 共通のサーバーに追加する
+
+1. 「OAuth2」ページで「連携タイプ」が表示されたら **「ギルドのインストール」** を選びます。一番下の「生成されたURL」をコピーしてブラウザーで開きます。
+2. 友人と使うサーバーを選び、権限を確認して「認証」を押します。自分にサーバーを管理する権限がない場合は、管理できる人に **招待URLだけ** を渡して追加を依頼します。
+3. Discordで対象のテキストチャンネルの歯車 →「権限」を開き、BotまたはBotのロールに上の表の権限があるか確認します。カテゴリーやチャンネルで拒否されている場合もあります。[チャンネルの権限設定](https://support.discord.com/hc/ja/articles/206029707)
+
+**すでにBotがサーバーにいる場合**は招待を省き、チャンネルの権限を確認してください。権限を変更したらCipherChannelで再接続します。
+
+### 4. CipherChannelに接続する
+
+1. Discordの **「ユーザー設定」→「詳細設定」→「開発者モード」** をオンにします。対象のテキストチャンネルを右クリックしてチャンネルIDをコピーします。[IDの確認手順](https://support.discord.com/hc/ja/articles/206346498)
+2. CipherChannelの左側にある「接続設定」を開き、「表示名」と「チャンネル ID または URL」を入力します。初回は「設定を開く」からも進めます。チャンネルIDの代わりに `https://discord.com/channels/サーバーID/チャンネルID` も使えます。
+3. 開発者ポータルの「Bot」→「トークン」で取得した値を、**自分のCipherChannelの「Bot トークン」欄だけ** に貼り付けます。登録済みなら空欄で構いません。
+4. 「保存して接続を確認」を押します。チャンネルへの投稿は行いません。接続時にBotの権限を確認し、入力欄のトークンは消去します。
+
+トークンを初めて発行するときや、紛失・漏えいしたときは「Bot」→「トークンをリセット」で発行し、新しい値を登録します。リセットすると古いトークンは使えなくなります。
+
+対象はサーバーの通常のテキストチャンネルです。DM、スレッド、フォーラム、音声チャンネルには対応していません。URLはIDの抽出にだけ使い、入力したURLにトークンを送信することはありません。
+
+ルームの準備が終わったら、**友人のBotが送った投稿を読めるか** お互いに確認してください。自分のBotの投稿だけでは、メッセージを読み取る設定が正しいか判断できません。
 
 ## 最初のルームと友人の参加
 
 ### 作成者
 
-1. 「設定を開く」→「接続」で表示名・Botトークン・チャンネルを入力し、「保存して接続を確認」を押します。この操作は投稿しません。入力済みのトークン欄は消去されます。
+1. [Botの設定手順](#各自のbotを用意する)に沿って、自分のBotで接続できたことを確認します。
 2. 「鍵とバックアップ」で「新しいルームを作成」を押します。
 3. 「メンバーと信頼」→「共有用プロフィールを表示」で、自分の公開プロフィールJSONを友人に渡します。公開情報だけが含まれます。
 4. 「暗号化した招待を保存」で `.age` ファイルを保存します。解除コードは暗号学的乱数から生成されます。**ファイルと解除コードは別経路**で渡してください。コードを紛失した場合は新しく出力します。
@@ -164,7 +188,7 @@ Discordへ送るのは暗号化済みの `cipher.bin` と、その添付の説�
 - 削除された本文は表示から除去し、編集された本文は再検証します。
 - 「結果不明」はHTTP応答喪失などで成功を確定できない状態です。Gatewayと履歴で照合します。同じ内容を新規投稿として連打しないでください。
 - 明示的な再試行は作成から2分以内だけ可能で、**同じ暗号文と同じDiscord nonce**を再利用します。長時間経過した不明な投稿を自動再送しません。Discordのnonce機構を無期限のexactly-once保証として扱いません。[Discord Message API](https://docs.discord.com/developers/resources/message)
-- 401・403・Intent不備などの設定エラーは無限再試行しません。レート制限はSerenityに任せます。新着取得の定期ポーリングは行いません。[Discord Rate Limits](https://docs.discord.com/developers/topics/rate-limits)
+- 401・403・特権インテントの設定不備などのエラーは無限再試行しません。レート制限はSerenityに任せます。新着取得の定期ポーリングは行いません。[Discord Rate Limits](https://docs.discord.com/developers/topics/rate-limits)
 
 ## 鍵更新・バックアップ・復元
 
@@ -213,7 +237,7 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked
 cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
 ```
 
-すべての自動テストは実Botトークン不要です。2台のPC・2個のBotでの相互送受信、Message Content Intent、停止中の履歴取得の手順と実施状況は [TESTING.md](docs/TESTING.md) に分けています。未実行の確認を成功扱いにはしていません。
+すべての自動テストは実Botトークン不要です。2台のPC・2個のBotでの相互送受信、メッセージコンテンツの読み取り、停止中の履歴取得の手順と実施状況は [TESTING.md](docs/TESTING.md) に分けています。未実行の確認を成功扱いにはしていません。
 
 GitHub向けに以下を同梱しています。
 

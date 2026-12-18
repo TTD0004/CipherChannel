@@ -248,6 +248,20 @@ describe('chat input safety', () => {
 });
 
 describe('trusted display and connection state', () => {
+  it('groups the Japanese Portal permissions and marks attachment access as optional for chat', async () => {
+    const { initial, update } = await fixture();
+    update({ ...initial, config: { ...initial.config, token_registered: false } });
+    fireEvent.click(screen.getByRole('button', { name: '接続設定を開く' }));
+    const guide = screen.getByText(/自分専用の Discord Bot を準備する/).closest('details')!;
+    expect(guide).toHaveAttribute('open');
+    expect(guide).toHaveTextContent('OAuth2 URLジェネレーター');
+    expect(guide).toHaveTextContent('変更を保存');
+    const permissions = within(guide).getByText(/「Botの権限」で/);
+    expect(permissions).toHaveTextContent(/一般権限.*「チャンネルを表示」/);
+    expect(permissions).toHaveTextContent(/テキストの権限.*「メッセージを送る」「メッセージ履歴を読む」/);
+    expect(permissions).toHaveTextContent(/画像を送る場合だけ.*「ファイルを添付」/);
+  });
+
   it('renders message content as text without HTML or remote images', async () => {
     const { initial, update } = await fixture();
     const payload = '<img src="https://example.invalid/tracker" onerror="alert(1)"><script>secret()</script>';
@@ -259,7 +273,7 @@ describe('trusted display and connection state', () => {
 
   it('shows unknown key and signature failures without displaying their unverified bodies', async () => {
     const { initial, update } = await fixture();
-    update({ ...initial, connection: { status: 'configuration_error', error: '権限不足: SEND_MESSAGES を確認してください。' }, messages: [
+    update({ ...initial, connection: { status: 'configuration_error', error: 'Botに「メッセージを送る」を許可してください。' }, messages: [
       { id: 'bad', author_id: '2', display_name: '偽名', timestamp: new Date().toISOString(), body: '未検証本文', error: '署名が一致しません。本文を表示しません。', own: false },
       { id: 'key', author_id: '3', display_name: '不明', timestamp: new Date().toISOString(), error: '未知の鍵です。新しい招待を読み込んでください。', own: false },
     ] });
@@ -267,7 +281,7 @@ describe('trusted display and connection state', () => {
     expect(screen.getByText('未知の鍵です。新しい招待を読み込んでください。')).toBeInTheDocument();
     expect(screen.queryByText('未検証本文')).not.toBeInTheDocument();
     expect(screen.queryByText('偽名')).not.toBeInTheDocument();
-    expect(screen.getByText(/SEND_MESSAGES/)).toBeInTheDocument();
+    expect(screen.getByText(/「メッセージを送る」を許可/)).toBeInTheDocument();
   });
 
   it('clears the token field immediately when dispatched, even if connection fails', async () => {

@@ -89,7 +89,7 @@ impl DiscordFailure {
                 "このチャンネルにアクセスできません。Botの参加状況と権限を確認してください。"
             }
             FailureKind::MissingPermissions => {
-                "VIEW_CHANNEL・READ_MESSAGE_HISTORY・SEND_MESSAGESの実効権限が必要です。"
+                "このチャンネルでBotに「チャンネルを表示」「メッセージを送る」「メッセージ履歴を読む」を許可して再接続してください。"
             }
             FailureKind::MissingAttachFiles => {
                 "画像の送信にはBotの「ファイルを添付」権限が必要です。設定後に再接続してください。"
@@ -98,7 +98,9 @@ impl DiscordFailure {
             FailureKind::ImageNetwork => {
                 "画像を取得できません。接続を確認して再読み込みしてください。"
             }
-            FailureKind::Intent => "Developer PortalでMessage Content Intentを有効にしてください。",
+            FailureKind::Intent => {
+                "Discord開発者ポータルの「Bot」でメッセージコンテンツの読み取り（Message Content Intent）をオンにし、「変更を保存」を押して再接続してください。"
+            }
             FailureKind::Network => {
                 "Discordとの通信が切断されました。送信結果は履歴で確認してください。"
             }
@@ -771,6 +773,23 @@ mod tests {
         assert!(validate_outgoing(&format!("CC1.{}", "a".repeat(1997)), "fixed_nonce").is_err());
         assert!(validate_outgoing("秘密の本文", "fixed_nonce").is_err());
         assert!(validate_outgoing("CC1.test", &"a".repeat(26)).is_err());
+    }
+    #[test]
+    fn connection_errors_use_the_japanese_portal_labels() {
+        let required = DiscordFailure::new(FailureKind::MissingPermissions).message;
+        for label in [
+            "「チャンネルを表示」",
+            "「メッセージを送る」",
+            "「メッセージ履歴を読む」",
+        ] {
+            assert!(required.contains(label));
+        }
+        assert!(!required.contains("ファイルを添付"));
+        let image = DiscordFailure::new(FailureKind::MissingAttachFiles).message;
+        assert!(image.contains("「ファイルを添付」"));
+        let intent = DiscordFailure::new(FailureKind::Intent).message;
+        assert!(intent.contains("メッセージコンテンツ"));
+        assert!(intent.contains("「変更を保存」"));
     }
     #[test]
     fn authentication_and_intent_failures_are_fatal_and_sanitized() {

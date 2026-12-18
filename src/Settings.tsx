@@ -116,14 +116,31 @@ export function Settings({ api, snapshot, tab, onTab, onSnapshot, onClose }: Pro
       {notice && <div className="success-notice" role="status">{notice}</div>}
       {api.demo && <div className="info-box"><strong>ブラウザーデモ</strong><p>実際の Bot トークンは入力しないでください。画像はこのページ内だけで扱います。暗号化、招待、バックアップ、Discord への接続はデスクトップアプリで利用できます。</p></div>}
       {tab === 'connection' && <>
-        <details className="setup-guide" open={!snapshot.config.token_registered}><summary><span className="step-number">1</span>自分専用の Discord Bot を準備する</summary><ol><li>ブラウザーで <code>discord.com/developers/applications</code> を開き、New Application から自分専用のアプリと Bot を作成します。</li><li>Bot の Privileged Gateway Intents で <strong>Message Content Intent</strong> を有効にします。</li><li>Installation または OAuth2 URL Generator で <code>bot</code> scope を選び、<strong>View Channels / Read Message History / Send Messages</strong> を付与して共通サーバーに追加します。画像も送る場合は <strong>Attach Files（ファイルを添付）</strong> を追加します。Administrator 権限は不要です。</li><li>対象の通常のテキストチャンネルでも、必要な権限が許可されていることを確認します。チャンネル個別の拒否設定にも注意してください。</li><li>Bot タブからトークンを取得し、このアプリに入力します。各参加者は別々の Bot を使います。トークンを友人やチャットに送らないでください。</li></ol><p>アプリは GUILDS / GUILD_MESSAGES / MESSAGE_CONTENT を要求します。別の Bot の投稿を読めることは、2 台での相互送信時に確認します。</p></details>
+        <details className="setup-guide" open={!snapshot.config.token_registered}>
+          <summary><span className="step-number">1</span>自分専用の Discord Bot を準備する</summary>
+          <ol>
+            <li>ブラウザーで <code>discord.com/developers/applications</code> を開き、「新しいアプリケーション」から自分専用のアプリを作成します。</li>
+            <li>左の「Bot」で、メッセージコンテンツの読み取り（<strong>Message Content Intent</strong>）をオンにして「変更を保存」を押します。</li>
+            <li>「OAuth2」→「OAuth2 URLジェネレーター」の「スコープ」で <code>bot</code> を選びます。</li>
+            <li>「Botの権限」で次の項目にチェックを入れます。管理者権限は不要です。
+              <ul>
+                <li>一般権限（左）で<strong>「チャンネルを表示」</strong></li>
+                <li>テキストの権限（中央）で<strong>「メッセージを送る」「メッセージ履歴を読む」</strong></li>
+                <li>画像を送る場合だけ、同じ列で<strong>「ファイルを添付」</strong></li>
+              </ul>
+            </li>
+            <li>「生成されたURL」をブラウザーで開いて共通のサーバーに追加します。追加済みなら、使うテキストチャンネルの歯車 →「権限」で Bot の権限を確認します。</li>
+            <li>「Bot」→「トークン」で取得した値を下の「Bot トークン」に入力します。参加者ごとに別の Bot を使い、トークンは誰にも送らないでください。</li>
+          </ol>
+          <p>「Bot」ページ下部のチェック欄は権限の数値を確認するためのものです。サーバーの権限を変えたら再接続し、友人の Bot の投稿を読めるか確認してください。</p>
+        </details>
         {snapshot.config.can_attach_files === false && <p className="image-permission-note">このチャンネルではテキストと画像の受信、テキスト送信ができます。画像を送るにはBotに「ファイルを添付」を許可して再接続してください。</p>}
         <form onSubmit={connect}><fieldset disabled={busy}><div className="section-heading"><span className="step-number">2</span><div><h3>Bot を接続する</h3><p>接続確認ではチャンネルに投稿しません。</p></div></div>
           <label>表示名<input value={displayName} onChange={event => setDisplayName(event.target.value)} placeholder="あなたの表示名" maxLength={64} required/></label>
           <label>Bot トークン <span className="field-note">{snapshot.config.token_registered ? '登録済み · 変更時だけ入力' : '未登録'}</span><input type="password" value={token} onChange={event => setToken(event.target.value)} placeholder={api.demo ? 'デモでは入力できません' : snapshot.config.token_registered ? '登録済みトークンを使用' : 'Bot トークンを入力'} autoComplete="off" spellCheck={false} disabled={api.demo}/></label>
           <p className="field-help">Windows のユーザー範囲の秘密保護で保存します。送信後、入力欄は消去されます。</p>
           <label>チャンネル ID または URL<input value={channel} onChange={event => setChannel(event.target.value)} placeholder="https://discord.com/channels/サーバーID/チャンネルID" autoComplete="off" spellCheck={false} required/></label>
-          <p className="field-help">Discord の開発者モードでチャンネル ID をコピーできます。URL は ID の抽出にだけ使います。</p>
+          <p className="field-help">Discord の「ユーザー設定」→「詳細設定」→「開発者モード」をオンにし、チャンネルを右クリックして ID をコピーします。URL は ID の抽出にだけ使います。</p>
           <button className="primary-button" type="submit" disabled={!api.demo && !token && !snapshot.config.token_registered}>{busy ? '接続を確認中…' : '保存して接続を確認'}<Icon name="chevron" size={16}/></button>
         </fieldset></form>
         <div className="setting-section"><h3>現在の接続</h3><dl className="metadata"><dt>状態</dt><dd>{connectionLabels[snapshot.connection.status]}</dd><dt>Bot</dt><dd>{snapshot.config.bot_name || '未設定'}<small>{snapshot.config.bot_id}</small></dd><dt>チャンネル</dt><dd>{snapshot.config.channel_name || '—'}<small>{snapshot.config.channel_id}</small></dd></dl><div className="button-row"><button className="secondary-button" disabled={busy || snapshot.connection.status === 'disconnected'} onClick={() => void action(async () => { onSnapshot(await api.disconnect()); setNotice('接続を閉じました。'); })}>切断する</button>{snapshot.config.token_registered && <button className="text-danger" onClick={() => setDeleteConfirm(!deleteConfirm)}>トークンを削除</button>}</div>{deleteConfirm && <div className="warning-box"><p>接続を閉じ、保存済みの Bot トークンを削除します。署名鍵とルーム鍵は保持されます。</p><button className="danger-button" disabled={busy} onClick={() => void action(async () => { onSnapshot(await api.deleteToken()); setDeleteConfirm(false); setNotice('Bot トークンを削除しました。'); })}>トークンを削除して切断</button></div>}</div>

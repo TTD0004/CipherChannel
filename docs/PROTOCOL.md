@@ -2,6 +2,8 @@
 
 ## 配送形式
 
+Discordへの接続時に要求する[ゲートウェイインテント](https://docs.discord.com/developers/events/gateway)は `GUILDS`、`GUILD_MESSAGES`、`MESSAGE_CONTENT` です。[Botの設定手順](../README.md#各自のbotを用意する)では、最後の項目を「メッセージコンテンツ」と案内しています。
+
 Discord の `content` は[1件につき最大 2,000 文字](https://docs.discord.com/developers/resources/message#create-message)です。短文は従来の CC1 または CC2 で送ります。1件に収まらない長文には CC3 を使います。送信前に Rust 側で各投稿の識別子や区切りも含めて検査します。本文の上限は UTF-8 で 16,384 バイトです。超過時は下書きを保持し、形式変更、切り詰め、添付への退避は行いません。
 
 標準形式は `CC1.` または `CC3.`、単語形式は `ことのは ` または `cipher words ` で始まります。単語形式の識別子は末尾の半角空白を含みます。受信時は版と辞書 ID も検査します。送信設定は受信処理に影響しません。v0.1.0 は CC1、v0.2.0 は CC1 と CC2、v0.3.0 は CC1～CC3 に対応します。v0.4.0 はこれらに加え、画像専用の CC4 を扱えます。
@@ -100,7 +102,7 @@ packet = nonce[24] || part || signature[64] || H[99]
 
 ### CC4（画像と説明文）
 
-1枚の静止画と任意の説明文を1件の添付として配送します。[Discord のファイルアップロード](https://docs.discord.com/developers/reference#uploading-files)に従い、`files[0]` にファイル名 `cipher.bin` の暗号文を、`payload_json` の `attachments[0].description` に署名付きの情報を指定します。メッセージの `content` は送信時に省略し、受信時には空文字列であることを検査します。メンションは無効です。元のファイル名は送信しません。画像を送る Bot には [ATTACH_FILES 権限](https://docs.discord.com/developers/topics/permissions) が必要です。
+1枚の静止画と任意の説明文を1件の添付として配送します。[Discord のファイルアップロード](https://docs.discord.com/developers/reference#uploading-files)に従い、`files[0]` にファイル名 `cipher.bin` の暗号文を、`payload_json` の `attachments[0].description` に署名付きの情報を指定します。メッセージの `content` は送信時に省略し、受信時には空文字列であることを検査します。メンションは無効です。元のファイル名は送信しません。画像を送る Bot には [「ファイルを添付」権限（`ATTACH_FILES`）](https://docs.discord.com/developers/topics/permissions) が必要です。
 
 #### バイト列
 

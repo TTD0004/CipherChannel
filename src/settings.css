@@ -158,6 +158,9 @@
 .settings-dialog .setup-guide summary:after { color: #949ba4; }
 .settings-dialog .setup-guide ol { margin: 14px 0; padding-left: 22px; }
 .settings-dialog .setup-guide li { margin: 10px 0; }
+.settings-dialog .setup-guide ul { padding-left: 18px; }
+.settings-dialog .setup-guide ul li { margin: 4px 0; }
+.settings-dialog .setup-guide strong { color: #dbdee1; font-weight: 600; }
 .settings-dialog .setup-guide code { color: #dbdee1; background: #1e1f22; padding: 1px 3px; border-radius: 2px; font-size: 12px; }
 .settings-dialog .setup-guide>p { padding: 10px; background: #1e1f22; color: #949ba4; border-radius: 3px; font-size: 12px; line-height: 20px; }
 .settings-dialog .next-step { width: 100%; min-height: 40px; padding: 10px 14px; border: 0; border-radius: 3px; background: #4e5058; color: #f2f3f5; font-size: 13px; }
