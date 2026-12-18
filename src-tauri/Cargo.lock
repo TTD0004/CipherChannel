@@ -506,7 +506,7 @@ version = "0.4.0"
 dependencies = [
  "age",
  "async-trait",
- "base64 0.22.1",
+ "base64 0.23.1",
  "chacha20poly1305",
  "chrono",
  "ed25519-dalek",
