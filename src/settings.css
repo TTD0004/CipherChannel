@@ -1,0 +1,215 @@
+/* The settings screen uses the native modal dialog for focus containment. */
+.settings-dialog.settings-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  color: #dbdee1;
+  background: #313338;
+  box-shadow: none;
+  overflow: hidden;
+  font-family: "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif;
+  font-size: 14px;
+  color-scheme: dark;
+}
+.settings-dialog.settings-dialog[open] {
+  display: grid;
+  grid-template-columns: minmax(218px, calc((100vw - 740px) / 2)) minmax(0, 740px) minmax(78px, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.settings-dialog::backdrop { background: #313338; backdrop-filter: none; }
+.settings-dialog .settings-sidebar {
+  display: flex;
+  justify-content: flex-end;
+  min-height: 0;
+  overflow-y: auto;
+  background: #2b2d31;
+  scrollbar-width: thin;
+  scrollbar-color: #1e1f22 transparent;
+}
+.settings-dialog .settings-sidebar-inner { width: 218px; flex-shrink: 0; padding: 60px 6px 40px 20px; }
+.settings-dialog .settings-nav-label { padding: 0 10px 9px; color: #949ba4; font-size: 12px; font-weight: 700; line-height: 18px; }
+.settings-dialog .settings-tabs { display: flex; flex-direction: column; gap: 2px; padding: 0; background: none; border: 0; }
+.settings-dialog .settings-tabs button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #b5bac1;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  text-align: left;
+  transition: background-color 100ms, color 100ms;
+}
+.settings-dialog .settings-tabs button svg { flex-shrink: 0; color: #949ba4; }
+.settings-dialog .settings-tabs button:hover { color: #dbdee1; background: #35373c; }
+.settings-dialog .settings-tabs button.selected { color: #f2f3f5; background: #404249; }
+.settings-dialog .settings-tabs button.selected svg { color: #dbdee1; }
+.settings-dialog .settings-nav-divider { height: 1px; background: #3f4147; margin: 10px; }
+.settings-dialog .settings-sidebar-account { display: flex; align-items: center; gap: 9px; padding: 10px; }
+.settings-dialog .settings-account-avatar { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; color: #fff; background: #5865f2; font-size: 14px; font-weight: 600; }
+.settings-dialog .settings-sidebar-account>div:last-child { min-width: 0; }
+.settings-dialog .settings-sidebar-account strong { display: block; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings-dialog .settings-sidebar-account span { display: block; margin-top: 3px; color: #949ba4; font-size: 11px; line-height: 16px; }
+.settings-dialog .settings-content-scroll { min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: #1a1b1e #2b2d31; }
+.settings-dialog .settings-content { width: 100%; min-height: 100%; padding: 60px 40px 36px; }
+.settings-dialog .settings-header { display: block; padding: 0; border: 0; margin: 0 0 24px; }
+.settings-dialog .settings-header h2 { margin: 0; color: #f2f3f5; font-size: 20px; font-weight: 700; line-height: 26px; letter-spacing: 0; }
+.settings-dialog .settings-body { overflow: visible; padding: 0; flex: none; }
+.settings-dialog .settings-close-rail { display: flex; align-items: center; flex-direction: column; gap: 8px; width: 78px; padding: 60px 18px 0 20px; }
+.settings-dialog .settings-close-button { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 2px solid #949ba4; border-radius: 50%; background: transparent; color: #b5bac1; }
+.settings-dialog .settings-close-button:hover { color: #dbdee1; background: #3f4147; border-color: #b5bac1; }
+.settings-dialog .settings-close-rail>span { color: #949ba4; font-size: 12px; font-weight: 600; line-height: 16px; }
+.settings-dialog .settings-footer { display: flex; align-items: center; gap: 7px; margin-top: 28px; padding: 16px 0 0; border-top: 1px solid #3f4147; color: #949ba4; background: none; font-size: 12px; line-height: 18px; }
+.settings-dialog .section-heading { gap: 10px; margin: 24px 0 20px; color: #b5bac1; }
+.settings-dialog .settings-body>.section-heading:first-child { margin-top: 0; }
+.settings-dialog .section-heading>svg, .settings-dialog .step-number { display: none; }
+.settings-dialog .section-heading h3, .settings-dialog .setting-section>h3 { color: #f2f3f5; font-size: 16px; line-height: 22px; font-weight: 600; margin: 0 0 8px; }
+.settings-dialog .section-heading p { color: #b5bac1; font-size: 14px; line-height: 20px; }
+.settings-dialog .setting-section { margin-top: 0; padding: 24px 0; border-top: 1px solid #3f4147; }
+.settings-dialog .setting-section.first { padding-top: 0; border-top: 0; }
+.settings-dialog .settings-body fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.settings-dialog .settings-body form { margin: 0; }
+.settings-dialog .settings-body label:not(.checkbox-label):not(.profile-confirm) { display: block; margin: 20px 0 8px; color: #b5bac1; font-size: 12px; font-weight: 700; line-height: 18px; }
+.settings-dialog .settings-body input:not([type=checkbox]):not([type=file]), .settings-dialog .settings-body textarea {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  color: #dbdee1;
+  background: #1e1f22;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 20px;
+  outline-offset: 2px;
+}
+.settings-dialog .settings-body textarea { min-height: 100px; max-height: 320px; resize: vertical; font-size: 13px; line-height: 20px; }
+.settings-dialog .settings-body input::placeholder, .settings-dialog .settings-body textarea::placeholder { color: #878d96; font-size: inherit; }
+.settings-dialog .settings-body input:disabled, .settings-dialog .settings-body textarea:disabled { cursor: not-allowed; opacity: .5; }
+.settings-dialog :is(button,input,textarea,summary):focus-visible { outline: 2px solid #00a8fc; outline-offset: 2px; }
+.settings-dialog button:disabled { cursor: not-allowed; opacity: .5; }
+.settings-dialog .field-note { float: right; color: #949ba4; font-size: 11px; font-weight: 400; }
+.settings-dialog .field-help { margin: 8px 0 16px; color: #b5bac1; font-size: 13px; line-height: 20px; font-weight: 400; }
+.settings-dialog .field-help strong { color: #dbdee1; font-weight: 600; }
+.settings-dialog .primary-button, .settings-dialog .secondary-button, .settings-dialog .danger-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 6px 16px;
+  border: 0;
+  border-radius: 3px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  transition: background-color 120ms;
+}
+.settings-dialog .primary-button { background: #5865f2; }
+.settings-dialog .primary-button:hover:not(:disabled) { background: #4752c4; }
+.settings-dialog .secondary-button { background: #4e5058; color: #f2f3f5; }
+.settings-dialog .secondary-button:hover:not(:disabled) { background: #6d6f78; }
+.settings-dialog .danger-button { background: #da373c; }
+.settings-dialog .danger-button:hover:not(:disabled) { background: #a12828; }
+.settings-dialog .text-danger { background: transparent; color: #f23f43; font-size: 13px; padding: 6px 10px; border-radius: 3px; }
+.settings-dialog .text-danger:hover { color: #ff6b6e; text-decoration: underline; }
+.settings-dialog .button-row { gap: 8px; }
+.settings-dialog .metadata { grid-template-columns: 120px minmax(0,1fr); gap: 12px 16px; margin: 16px 0 20px; font-size: 13px; }
+.settings-dialog .metadata dt { color: #949ba4; line-height: 20px; }
+.settings-dialog .metadata dd { color: #dbdee1; line-height: 20px; }
+.settings-dialog .metadata dd small { color: #949ba4; font-size: 12px; margin-top: 4px; }
+.settings-dialog .fingerprint { color: #dbdee1!important; font-size: 12px; letter-spacing: 0; }
+.settings-dialog .subtle { color: #949ba4; font-size: 12px; font-weight: 400; }
+.settings-dialog .info-box, .settings-dialog .success-notice, .settings-dialog .warning-box, .settings-dialog .inline-error {
+  padding: 12px 14px;
+  margin: 0 0 20px;
+  border: 1px solid #4e5058;
+  border-radius: 4px;
+  color: #dbdee1;
+  background: #2b2d31;
+  font-size: 13px;
+  line-height: 20px;
+}
+.settings-dialog .info-box { border-left: 3px solid #5865f2; }
+.settings-dialog .info-box strong { color: #f2f3f5; font-weight: 600; }
+.settings-dialog .info-box p { margin-top: 4px; }
+.settings-dialog .success-notice { border-color: #248046; background: #2480461a; color: #b8e7c8; }
+.settings-dialog .warning-box { margin-top: 16px; border-color: #b78330; background: #f0b2320d; color: #f0d5a1; }
+.settings-dialog .inline-error { border-color: #da373c; background: #da373c14; color: #f7b5b7; overflow-wrap: anywhere; }
+.settings-dialog .warning-text { color: #f0d5a1!important; }
+.settings-dialog .muted-info { margin: 8px 0 0; border: 0; border-left: 3px solid #4e5058; color: #b5bac1; }
+.settings-dialog .setup-guide { margin: 0 0 24px; padding: 14px 16px; border: 0; border-radius: 4px; background: #2b2d31; color: #b5bac1; font-size: 13px; line-height: 21px; }
+.settings-dialog .setup-guide summary { gap: 0; color: #dbdee1; font-size: 14px; line-height: 20px; font-weight: 600; }
+.settings-dialog .setup-guide summary:after { color: #949ba4; }
+.settings-dialog .setup-guide ol { margin: 14px 0; padding-left: 22px; }
+.settings-dialog .setup-guide li { margin: 10px 0; }
+.settings-dialog .setup-guide code { color: #dbdee1; background: #1e1f22; padding: 1px 3px; border-radius: 2px; font-size: 12px; }
+.settings-dialog .setup-guide>p { padding: 10px; background: #1e1f22; color: #949ba4; border-radius: 3px; font-size: 12px; line-height: 20px; }
+.settings-dialog .next-step { width: 100%; min-height: 40px; padding: 10px 14px; border: 0; border-radius: 3px; background: #4e5058; color: #f2f3f5; font-size: 13px; }
+.settings-dialog .next-step:hover { background: #6d6f78; }
+.settings-dialog .checkbox-label, .settings-dialog .profile-confirm { color: #b5bac1; font-size: 13px; line-height: 20px; }
+.settings-dialog .checkbox-label { gap: 10px; margin: 16px 0; }
+.settings-dialog .checkbox-label input, .settings-dialog .profile-confirm input { width: 18px; height: 18px; margin-top: 2px; accent-color: #5865f2; }
+.settings-dialog .trusted-list { gap: 0; border-radius: 4px; overflow: hidden; background: #2b2d31; }
+.settings-dialog .trusted-profile { gap: 12px; padding: 16px; border: 0; border-bottom: 1px solid #3f4147; border-radius: 0; background: none; }
+.settings-dialog .trusted-profile:last-child { border-bottom: 0; }
+.settings-dialog .trusted-profile .avatar { width: 40px; height: 40px; border: 0; border-radius: 50%; background: #5865f2; color: #fff; }
+.settings-dialog .trusted-profile strong { color: #f2f3f5; font-size: 14px; font-weight: 600; }
+.settings-dialog .trusted-profile small { color: #949ba4; font-size: 12px; margin: 4px 0 8px; }
+.settings-dialog .trusted-profile code { color: #b5bac1; font-size: 11px; line-height: 18px; }
+.settings-dialog .trusted-profile>svg { color: #949ba4; }
+.settings-dialog .file-label input { padding: 10px; margin-top: 8px; border: 0; border-radius: 3px; background: #1e1f22; color: #949ba4; font-size: 12px; font-weight: 400; }
+.settings-dialog .file-label input::file-selector-button { margin-right: 10px; padding: 6px 10px; border: 0; border-radius: 3px; background: #4e5058; color: #f2f3f5; }
+.settings-dialog .selected-file { color: #b5bac1; font-size: 12px; padding-top: 4px; }
+.settings-dialog .import-preview { margin-top: 20px; padding: 20px; border: 1px solid #4e5058; border-radius: 4px; background: #2b2d31; }
+.settings-dialog .import-preview h4 { color: #f2f3f5; font-size: 16px; line-height: 22px; font-weight: 600; }
+.settings-dialog .profile-confirm { gap: 10px; margin: 14px 0; padding-top: 14px; border-top: 1px solid #3f4147; }
+.settings-dialog .profile-confirm strong { color: #dbdee1; font-size: 13px; font-weight: 500; }
+.settings-dialog .profile-confirm code { color: #b5bac1; font-size: 11px; line-height: 18px; margin: 6px 0; }
+.settings-dialog .profile-confirm small { color: #949ba4; font-size: 12px; }
+.settings-dialog .export-result { padding: 20px; margin: 20px 0; border: 1px solid #4e5058; border-radius: 4px; background: #2b2d31; }
+.settings-dialog .export-result>div { color: #f2f3f5; font-size: 14px; }
+.settings-dialog .export-result>p { color: #b5bac1; font-size: 13px; line-height: 20px; }
+.settings-dialog .export-result .icon-button { color: #949ba4; }
+.settings-dialog .export-result .icon-button:hover { background: #404249; color: #dbdee1; }
+@media (max-width: 980px) {
+  .settings-dialog.settings-dialog[open] { grid-template-columns: 200px minmax(0,1fr) 64px; }
+  .settings-dialog .settings-sidebar-inner { width: 200px; padding-left: 12px; }
+  .settings-dialog .settings-content { padding: 60px 24px 28px; }
+  .settings-dialog .settings-close-rail { width: 64px; padding-left: 8px; padding-right: 8px; }
+}
+@media (max-width: 650px) {
+  .settings-dialog.settings-dialog[open] { grid-template-columns: 152px minmax(0,1fr); }
+  .settings-dialog .settings-sidebar-inner { width: 152px; padding: 24px 6px 20px; }
+  .settings-dialog .settings-nav-label { padding-left: 8px; font-size: 11px; }
+  .settings-dialog .settings-tabs button { padding: 8px; font-size: 12px; gap: 7px; }
+  .settings-dialog .settings-tabs button svg { width: 15px; height: 15px; }
+  .settings-dialog .settings-content { padding: 28px 16px; }
+  .settings-dialog .settings-header { min-height: 30px; padding-right: 40px; }
+  .settings-dialog .settings-header h2 { font-size: 17px; line-height: 24px; }
+  .settings-dialog .settings-close-rail { position: absolute; top: 22px; right: 10px; width: 36px; padding: 0; }
+  .settings-dialog .settings-close-button { width: 30px; height: 30px; }
+  .settings-dialog .settings-close-rail>span { display: none; }
+  .settings-dialog .settings-sidebar-account { gap: 6px; padding: 10px 8px; }
+  .settings-dialog .settings-account-avatar { width: 26px; height: 26px; font-size: 12px; }
+  .settings-dialog .settings-sidebar-account strong { font-size: 12px; }
+  .settings-dialog .metadata { grid-template-columns: minmax(0,1fr); gap: 5px; }
+  .settings-dialog .metadata dd { margin-bottom: 8px; }
+  .settings-dialog .field-note { float: none; display: block; }
+  .settings-dialog .import-preview { padding: 14px; }
+}
