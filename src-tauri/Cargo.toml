@@ -30,7 +30,7 @@ chacha20poly1305 = "=0.10.1"
 ed25519-dalek = { version = "=2.2.0", features = ["rand_core"] }
 age = { version = "=0.11.5", default-features = false, features = ["armor"] }
 rand = "0.8"
-base64 = "0.22"
+base64 = "0.23"
 sha2 = "0.10"
 zeroize = { version = "1", features = ["derive"] }
 tempfile = "3"
